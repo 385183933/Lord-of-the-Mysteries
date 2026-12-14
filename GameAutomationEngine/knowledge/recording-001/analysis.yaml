@@ -1,0 +1,20 @@
+status: awaiting_video
+game: 诡秘之主
+activity: null
+source:
+  path: null
+  sha256: null
+  duration_ms: null
+  resolution: null
+  fps: null
+reviewed_intervals_ms: []
+# 每帧记录 id, time_ms, path, screen, map, controls, visible_state
+keyframes: []
+# 每步记录 id, start_ms, end_ms, kind, trigger, action, completion, frame_ids, uncertainty_ids
+# kind 可选 fixed / dynamic / wait / exception / unknown
+operations: []
+uncertainties:
+  - id: U001
+    question: 原始录屏位于何处？
+    blocks: video_review
+feasibility: pending_evidence

@@ -1,0 +1,35 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+# 本机配置及密钥
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.pfx
+*.local.*
+config.local/
+secrets/
+credentials*.json
+# 运行记录及素材原件
+*.log
+diagnostics/
+screenshots/
+*.mp4
+*.mkv
+*.mov
+*.avi
+*.zip
+*.7z
+*.rar
+*.bak
+*.bundle
+# 编辑器及系统
+.vscode/
+.idea/
+Thumbs.db
+.DS_Store
