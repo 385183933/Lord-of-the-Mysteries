@@ -2,6 +2,16 @@
 
 本仓库供受邀成员共同维护。现有安魂脚本可以独立运行，新引擎仍在等待首份录屏分析。
 
+## 项目目录
+
+| 路径 | 用途 |
+| --- | --- |
+| [安魂脚本/MuMu安魂](安魂脚本/MuMu安魂) | 安魂脚本、启动入口、依赖和配套图片 |
+| [工具脚本/协作](工具脚本/协作) | 创建任务分支、同步主线、检查并推送 |
+| [GameAutomationEngine](GameAutomationEngine) | 通用引擎设计和录屏分析 |
+
+新游戏脚本放在独立的 `活动名脚本/运行环境与脚本名/` 目录，入口、依赖、说明和素材随脚本存放。同一脚本共用一份源码。成员通过任务分支区分修改，角色配置存放在各自本机的 `config.local/`，不要复制出个人版本。
+
 ## 运行现有脚本
 
 1. 在 Windows 安装 Python 3.11 和 MuMu 模拟器，启动目标实例并进入廷根主画面。建议横屏 1920×1080、默认 UI 缩放。
@@ -14,16 +24,8 @@
 
 从[进度](GameAutomationEngine/PROGRESS.md)和[架构](GameAutomationEngine/ARCHITECTURE.md)开始，修改前阅读[工作约定](GameAutomationEngine/AGENTS.md)。录屏原件留在本地，提交分析前检查角色信息和画面隐私。
 
-## 两人协作
+## 多人维护
 
-接受仓库邀请后，用各自的 GitHub 账号克隆仓库。每次修改从最新 main 创建分支，例如修复识别问题时运行
-
-```sh
-git switch main
-git pull --ff-only
-git switch -c fix/vision
-```
-
-修改后用 `git status` 检查文件，按文件添加，执行 `git diff --cached` 复核。提交后用 `git push -u origin HEAD` 推送分支，在 GitHub 发起 Pull Request，写明修改内容、测试环境和结果。请另一位成员检查后合并。
+先看[协作指南](工具脚本/协作/README.md)。从最新 main 建立任务分支，完成验证后通过 Pull Request 合并。其他成员执行 `python 工具脚本/协作/team.py sync` 获取已合并的优化。
 
 请勿提交账号凭据、个人配置、原始录屏或诊断截图。分享日志和图片前遮挡用户 ID、聊天及本机路径。仓库链接仅发给受邀成员。
