@@ -246,7 +246,14 @@ class App(tk.Tk):
                     self.table.insert('', 'end', iid=row.index, values=(
                         row.index, row.name, '已启动' if row.running else '未启动'))
                 running = [row.index for row in value if row.running]
-                if len(running) == 1:
+                if self.start_on_refresh and '--instance' in sys.argv:
+                    index = sys.argv[sys.argv.index('--instance') + 1:][:1]
+                    if index and index[0] in running:
+                        self.table.selection_set(index[0])
+                    else:
+                        self.start_on_refresh = False
+                        self.log('指定实例未启动')
+                elif len(running) == 1:
                     self.table.selection_set(running[0])
             if event in ('status', 'done'):
                 self.status.set(value)

@@ -19,6 +19,10 @@ class WorkflowError(RuntimeError):
     pass
 
 
+class ScreenPending(WorkflowError):
+    """A missing HUD is not a failed camera adjustment."""
+
+
 class Player:
     def __init__(self, name, device, vision, write, diagnostics, resume=False):
         self.name, self.dev, self.v = name, device, vision
@@ -374,6 +378,7 @@ class Player:
             raise WorkflowError('线路列表没有与其余运行实例分开的选项')
         name, x, y = choice
         self.recent_lines = [line for line in self.recent_lines if line != current][-3:] + [current]
+        self.nudges = self.alignment_misses = 0
         self.line_requested = name
         self.next_line_switch = time.monotonic() + LINE_SWITCH_COOLDOWN
         self.line_deadline = time.monotonic() + 30
@@ -385,15 +390,23 @@ class Player:
         self.ready_at = time.monotonic() + 2
         return False
 
+    def queue_world(self, frame):
+        if (self.v.panel(frame) or self.v.hud_overlay(frame) or self.v.mobile_map(frame)
+                or self.v.dice(frame) or self.v.result(frame) or self.v.idle(frame)):
+            return False
+        if self.v.world(frame):
+            return True
+        # The white menu/sun icons can disappear against light scenery after a line change.
+        return bool(self.v.spirit(frame) and self.near(self.v.coords(frame, True))
+                    and self.v.current_line(frame))
+
     def align_queue(self, frame):
-        # Keep each correction bounded. After repeated failures only observe until
-        # the player restores the view. Never hunt for a wall behind the camera.
         started = time.monotonic()
         previous_error = None
         pitch_steps = 0
         for _ in range(9):
-            if not self.v.world(frame) or self.v.panel(frame) or self.v.hud_overlay(frame):
-                raise WorkflowError('等待主画面恢复')
+            if not self.queue_world(frame):
+                raise ScreenPending('主界面未确认，正在复查弹窗、灵视、坐标和线路')
             view = self.v.queue_view(frame)
             if view is None:
                 raise WorkflowError('小地图扇形不清晰，保持镜头')
@@ -401,8 +414,6 @@ class Player:
                 self.nudges = 0
                 self.log(f'队列校正耗时 {time.monotonic() - started:.1f} 秒，方向 {view.yaw}°，箭头向下，篮筐 {view.basket[:2]}')
                 return view
-            if self.alignment_misses >= 3:
-                raise WorkflowError('停止自动拖动，请对准队列，识别成功后自动继续')
             if abs(view.error) > 3:
                 if previous_error is not None and abs(view.error) >= previous_error - 1:
                     raise WorkflowError('镜头未按预期转动，暂停校正')
@@ -410,6 +421,21 @@ class Player:
                 dx = max(-620, min(620, view.error * 14))
                 self.log(f'小地图方向 {view.yaw}°，横向校正 {dx}')
                 self.dev.swipe(1030, 332, dx, 0)
+            elif (view.basket and 950 <= view.basket[0] < 1030
+                  and 570 <= view.basket[1] <= 810 and self.nudges == 0):
+                coords = self.v.coords(frame, True)
+                if not self.near(coords):
+                    raise ScreenPending('横移前未确认站位')
+                self.log(f'队列偏左，短推摇杆向左一步，当前 {coords}')
+                self.nudges += 1
+                self.dev.step_left()
+                self.sleep(.9)
+                frame = self.capture()
+                if not self.near(self.v.coords(frame, True)):
+                    self.prepared = False
+                    self.previous_coords = None
+                    raise WorkflowError('横移后重新确认站位')
+                continue
             elif not view.facing:
                 coords = self.v.coords(frame, True)
                 if not self.near(coords) or self.nudges >= 3:
@@ -438,8 +464,8 @@ class Player:
     def align(self):
         self.log('检查小地图扇形、人物箭头和篮筐' if self.side_station else '寻找台阶与 NPC 一排，调整视角')
         frame = self.awake()
-        if self.side_station and not self.v.world(frame) and not self.v.current_line(frame):
-            raise WorkflowError('等游戏主画面恢复后再调整队列视角')
+        if self.side_station and not self.queue_world(frame):
+            raise ScreenPending('主界面未确认，复查弹窗、灵视、坐标和线路')
         if self.mobile_layout:
             box = (1105, 1003, 1177, 1041)
             mount = self.v.find(frame, 'assets/mobile_dismount', box, .82, (1,)) or self.v.find(
@@ -507,16 +533,28 @@ class Player:
     def try_align(self):
         try:
             transform = self.align()
+        except ScreenPending as exc:
+            self.prepared = False
+            self.previous_coords = None
+            self.ready_at = time.monotonic() + 2
+            self.log(f'{exc}，2 秒后重新检查游戏状态')
+            return None
         except WorkflowError as exc:
             self.alignment_misses += 1
             if self.alignment_misses >= 3 and not self.side_station:
                 raise
             self.log(f'{exc}。稍后重新尝试')
             if self.side_station and self.alignment_misses == 3:
+                self.alignment_misses = 0
+                self.prepared = False
+                self.previous_coords = None
+                self.ready_at = time.monotonic() + 15
+                self.log('连续三次定位失败，15 秒后自动重新检查站位并恢复校正')
                 path = self.save_diagnostic('queue')
                 if path:
                     self.log(f'视角诊断截图 {path}')
-            delay = (5 if self.alignment_misses >= 3 else 1) if self.side_station else 8
+                return None
+            delay = 1 if self.side_station else 8
             self.ready_at = time.monotonic() + delay
             return None
         except DeviceError as exc:
@@ -664,7 +702,7 @@ class Player:
         opened = time.monotonic()
         self.ready_at = opened + 13
         if not self.wait(lambda frame: self.v.spirit_active(before, frame), 3.7):
-            if self.side_station and self.v.world(self.frame) and not self.v.hud_overlay(self.frame):
+            if self.side_station and self.queue_world(self.frame):
                 self.log('灵视变色较弱，检查近处 NPC 是否可观察')
             else:
                 self.log('未确认灵视已开启，稍后重试')

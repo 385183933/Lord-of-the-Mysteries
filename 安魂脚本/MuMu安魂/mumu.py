@@ -204,3 +204,6 @@ class Android:
     def nudge(self, forward):
         end = 684 if forward else 944
         self.run('shell', 'input', 'swipe', *self.point(220, 814), *self.point(220, end), 245)
+
+    def step_left(self):
+        self.run('shell', 'input', 'swipe', *self.point(220, 814), *self.point(90, 814), 235)
